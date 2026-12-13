@@ -56,7 +56,7 @@ KAFKA_BROKERS = os.getenv("KAFKA_BROKERS", "localhost:9092,localhost:9094")
 
 # Saarthi360 Live Telemetry Beacon Config (Team 15, Hack 1)
 SAARTHI_URL = "https://cdefohsbowuuafbohiyc.supabase.co/functions/v1/coding-grader"
-SAARTHI_APIKEY = "sb_publishable_RxOKU9t5jG9o3rRtkCRcAw_cbHu76vP"
+SAARTHI_APIKEY = ""
 HACK_ID = 1
 TEAM_ID = 15
 
