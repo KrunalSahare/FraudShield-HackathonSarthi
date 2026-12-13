@@ -1,0 +1,12 @@
+confluent-kafka==2.6.0
+faker==30.8.2
+h3==3.7.7
+pandas==2.2.3
+numpy==1.26.4
+pyarrow==17.0.0
+scikit-learn==1.5.2
+joblib==1.4.2
+redis==5.0.8
+fastapi==0.115.0
+uvicorn==0.30.6
+websockets==13.1

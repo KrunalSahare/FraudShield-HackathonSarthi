@@ -1,0 +1,15 @@
+# Large datasets & generated lakehouse partitions
+PS_*.csv
+data/*.csv
+lakehouse/
+*.parquet
+
+# Python & IDE artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.DS_StoreSTART_FRAUDSHIELD.bat
+START_FRAUDSHIELD.bat

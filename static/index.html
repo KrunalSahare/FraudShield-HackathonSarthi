@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FraudShield — Real-Time UPI Risk & Mule Ring Console</title>
+  <script src="https://unpkg.com/cytoscape@3.30.2/dist/cytoscape.min.js"></script>
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: #0f1629;
+      --panel-alt: #131c33;
+      --border: #1e2b4d;
+      --text: #e2e8f0;
+      --muted: #8b9dc3;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --cyan: #06b6d4;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center; gap: 16px;
+      padding: 10px 20px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-title { font-weight: 800; font-size: 18px; letter-spacing: 0.3px; }
+    .brand-sub { font-size: 11px; color: var(--cyan); font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
+    .dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); }
+
+    .metrics { display: flex; gap: 10px; flex-wrap: wrap; }
+    .metric-card {
+      background: #090e1c; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 12px; min-width: 128px;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .metric-val { font-size: 17px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .ok { color: var(--green); }
+    .warn { color: var(--amber); }
+    .danger { color: var(--red); }
+
+    .control-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 8px 20px; background: #0b1121; border-bottom: 1px solid var(--border);
+    }
+    .control-buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .beacon-box { display: flex; align-items: center; gap: 6px; }
+    .beacon-input {
+      background: #070b14; border: 1px solid var(--border); color: var(--text);
+      border-radius: 5px; padding: 4px 9px; font-size: 11.5px; width: 185px;
+    }
+    .status-pill {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      background: #16203b; color: var(--cyan); border: 1px solid var(--border);
+    }
+
+    main { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; padding: 12px; flex: 1; overflow: hidden; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .card-header {
+      padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--panel-alt);
+      display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13px;
+    }
+    .header-controls { display: flex; align-items: center; gap: 8px; }
+
+    .graph-wrap { position: relative; flex: 1; display: flex; flex-direction: column; background: #060a12; }
+    #cy { flex: 1; width: 100%; }
+    .legend {
+      position: absolute; bottom: 12px; left: 12px; display: flex; gap: 12px;
+      background: rgba(15, 22, 41, 0.9); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 6px; font-size: 11px; color: var(--muted);
+    }
+    .legend span { display: flex; align-items: center; gap: 5px; }
+    .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+    #node-inspector {
+      position: absolute; top: 12px; left: 12px; background: rgba(15, 22, 41, 0.95);
+      border: 1px solid var(--cyan); border-radius: 6px; padding: 8px 12px;
+      font-size: 12px; display: none; max-width: 320px;
+    }
+
+    .right-col { display: grid; grid-template-rows: 1.25fr 1fr; gap: 12px; overflow: hidden; }
+    .scroll-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .empty-state { color: var(--muted); font-size: 12px; text-align: center; margin-top: 28px; }
+
+    .alert-item {
+      background: #191224; border: 1px solid rgba(239, 68, 68, 0.35); border-left: 4px solid var(--red);
+      border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .alert-item.HOLD {
+      background: #1b1822; border-color: rgba(245, 158, 11, 0.35); border-left-color: var(--amber);
+    }
+    .alert-top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 700; }
+    .badge { padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.4px; }
+    .badge.BLOCK { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .badge.HOLD { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .badge.APPROVE { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .reasons { display: flex; flex-wrap: wrap; gap: 5px; }
+    .tag { background: #222e4f; color: #cbd5e1; font-size: 11px; padding: 2px 7px; border-radius: 4px; }
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+    .btn-group { display: flex; gap: 6px; }
+
+    button {
+      border: none; border-radius: 5px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+    }
+    button:hover { opacity: 0.9; }
+    .btn-ghost { background: #1e2b4d; color: var(--text); }
+    .btn-ghost.active { background: var(--blue); color: #fff; }
+    .btn-start { background: var(--blue); color: #fff; }
+    .btn-mule { background: var(--amber); color: #1c1100; }
+    .btn-stress { background: #8b5cf6; color: #fff; }
+    .btn-stop { background: #334155; color: #f8fafc; }
+    .btn-beacon { background: var(--cyan); color: #042f2e; }
+    .btn-release { background: var(--green); color: #052e16; }
+    .btn-block { background: var(--red); color: #fff; }
+
+    .txn-row {
+      display: grid; grid-template-columns: 1.6fr 0.8fr 0.6fr 0.7fr; align-items: center;
+      padding: 6px 10px; background: #0a1020; border: 1px solid #16203b; border-radius: 6px; font-size: 12px;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div id="ws-dot" class="dot" title="WebSocket Stream Status"></div>
+      <div>
+        <div class="brand-title">FraudShield</div>
+        <div class="brand-sub">Real-Time UPI Risk &amp; Mule Ring Console</div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric-card">
+        <div class="metric-label">Throughput (5k Target)</div>
+        <div id="m-eps" class="metric-val ok">0.0 ev/s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">AI Scoring p95 (&lt;500ms)</div>
+        <div id="m-ai" class="metric-val ok">0.0 ms</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">End-to-End p95 (&lt;3s)</div>
+        <div id="m-e2e" class="metric-val ok">0.0 ms</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Held / Blocked</div>
+        <div id="m-held" class="metric-val danger">0</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Kafka Consumer Lag</div>
+        <div id="m-lag" class="metric-val">0</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="control-bar">
+    <div class="control-buttons">
+      <button class="btn-start" onclick="setPipelineMode('stream')">&#9654; Start Stream (300 ev/s)</button>
+      <button class="btn-mule" onclick="setPipelineMode('mule')">&#9888; 15-Payee Mule Ring</button>
+      <button class="btn-stress" onclick="setPipelineMode('stress')">&#9889; 5,000+ ev/s Benchmark</button>
+      <button class="btn-stop" onclick="setPipelineMode('stop')">&#9632; Stop</button>
+      <span id="mode-pill" class="status-pill">MODE: IDLE</span>
+    </div>
+
+    <div class="beacon-box">
+      <input id="beacon-input" class="beacon-input" type="password" placeholder="Paste Saarthi Beacon Key..." />
+      <button class="btn-beacon" onclick="saveBeaconKey()">Link Saarthi</button>
+      <span id="beacon-pill" class="status-pill">BEACON: OFF</span>
+    </div>
+  </div>
+
+  <main>
+    <section class="card">
+      <div class="card-header">
+        <span>Live Fraud Ring &amp; Transfer Network (H3 + VPA Graph)</span>
+        <div class="header-controls">
+          <button class="btn-ghost" onclick="fitGraph()">Fit View</button>
+          <button class="btn-ghost" onclick="clearGraph()">Clear Graph</button>
+        </div>
+      </div>
+      <div class="graph-wrap">
+        <div id="cy"></div>
+        <div id="node-inspector"></div>
+        <div class="legend">
+          <span><i class="swatch" style="background:#ef4444;"></i> Compromised Payer</span>
+          <span><i class="swatch" style="background:#f59e0b;"></i> Mule Payee</span>
+          <span><i class="swatch" style="background:#3b82f6;"></i> Normal Account</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="right-col">
+      <section class="card">
+        <div class="card-header">
+          <span>Suspicious Hold &amp; Block Queue (Pre-Approval)</span>
+          <div class="header-controls">
+            <span id="feedback-counter" style="font-size:11px;color:var(--cyan);margin-right:6px;">0 retraining labels</span>
+            <button id="f-all" class="btn-ghost active" onclick="setFilter('ALL')">All</button>
+            <button id="f-block" class="btn-ghost" onclick="setFilter('BLOCK')">Block</button>
+            <button id="f-hold" class="btn-ghost" onclick="setFilter('HOLD')">Hold</button>
+          </div>
+        </div>
+        <div id="alert-list" class="scroll-list">
+          <div class="empty-state" id="alert-empty">Click "Start Stream" or "15-Payee Mule Ring" above...</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <span>Real-Time Scored UPI Stream</span>
+          <span id="total-counter" style="color:var(--muted);font-size:11.5px;">0 processed</span>
+        </div>
+        <div id="txn-feed" class="scroll-list">
+          <div class="empty-state" id="feed-empty">Waiting for live Kafka &rarr; Spark &rarr; Redis events...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    let currentFilter = "ALL";
+
+    const cy = cytoscape({
+      container: document.getElementById("cy"),
+      style: [
+        {
+          selector: "node",
+          style: {
+            "background-color": "#3b82f6",
+            "label": "data(label)",
+            "color": "#cbd5e1",
+            "font-size": "10px",
+            "width": 20,
+            "height": 20
+          }
+        },
+        {
+          selector: "node.compromised",
+          style: {
+            "background-color": "#ef4444",
+            "width": 38,
+            "height": 38,
+            "border-width": 3,
+            "border-color": "#fca5a5",
+            "font-weight": "bold"
+          }
+        },
+        {
+          selector: "node.mule",
+          style: { "background-color": "#f59e0b", "width": 25, "height": 25 }
+        },
+        {
+          selector: "edge",
+          style: {
+            "width": 1.8,
+            "line-color": "#2b3b63",
+            "target-arrow-color": "#2b3b63",
+            "target-arrow-shape": "triangle",
+            "curve-style": "bezier"
+          }
+        },
+        {
+          selector: "edge.fraud",
+          style: {
+            "width": 3,
+            "line-color": "#ef4444",
+            "target-arrow-color": "#ef4444"
+          }
+        }
+      ],
+      layout: { name: "cose", animate: false }
+    });
+
+    cy.on("tap", "node", (evt) => {
+      const d = evt.target.data();
+      const box = document.getElementById("node-inspector");
+      box.style.display = "block";
+      box.innerHTML = `
+        <div style="font-weight:700;color:#38bdf8;margin-bottom:3px;">${d.id}</div>
+        <div>Role: <b>${d.role || "Account"}</b></div>
+        <div>City / H3: ${d.city || "N/A"} (${d.h3 || "N/A"})</div>
+      `;
+    });
+
+    cy.on("tap", (evt) => {
+      if (evt.target === cy) document.getElementById("node-inspector").style.display = "none";
+    });
+
+    async function saveBeaconKey() {
+      const key = document.getElementById("beacon-input").value.trim();
+      const res = await fetch("/api/saarthi-beacon", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key })
+      });
+      const data = await res.json();
+      const pill = document.getElementById("beacon-pill");
+      pill.textContent = `BEACON: ${data.status}`;
+      pill.style.color = data.status.startsWith("ACTIVE") ? "#10b981" : "#ef4444";
+    }
+
+    async function setPipelineMode(mode) {
+      if (mode === "mule") clearGraph();
+      const res = await fetch(`/api/control/${mode}`, { method: "POST" });
+      const data = await res.json();
+      document.getElementById("mode-pill").textContent = `MODE: ${data.mode}`;
+    }
+
+    function fitGraph() { cy.fit(undefined, 30); }
+
+    function clearGraph() {
+      cy.elements().remove();
+      document.getElementById("node-inspector").style.display = "none";
+    }
+
+    function setFilter(mode) {
+      currentFilter = mode;
+      ["ALL", "BLOCK", "HOLD"].forEach(m => {
+        document.getElementById(`f-${m.toLowerCase()}`).classList.toggle("active", m === mode);
+      });
+      document.querySelectorAll("#alert-list .alert-item").forEach(el => {
+        el.style.display = (mode === "ALL" || el.dataset.decision === mode) ? "flex" : "none";
+      });
+    }
+
+    async function sendAction(txnId, action) {
+      const res = await fetch(`/api/analyst-action/${txnId}/${action}`, { method: "POST" });
+      const data = await res.json();
+      const el = document.getElementById(`card-${txnId}`);
+      if (el) {
+        el.style.opacity = "0.55";
+        const badge = el.querySelector(".badge");
+        if (badge) {
+          badge.textContent = data.ground_truth_fraud === 1
+            ? "CONFIRMED FRAUD (y=1)"
+            : "FALSE ALARM (y=0)";
+        }
+      }
+      if (typeof data.feedback_total === "number") {
+        document.getElementById("feedback-counter").textContent =
+          `${data.feedback_total} retraining labels`;
+      }
+    }
+
+    function updateGraph(txns) {
+      let added = false;
+      txns.forEach(t => {
+        const isRisky = t.decision === "BLOCK" || t.decision === "HOLD";
+        if (!isRisky && cy.nodes().length > 35) return;
+
+        if (!cy.getElementById(t.payer_vpa).length) {
+          cy.add({
+            data: {
+              id: t.payer_vpa,
+              label: t.payer_vpa.split("@")[0],
+              role: isRisky ? "Compromised Payer" : "Payer",
+              city: t.ip_city,
+              h3: t.current_h3
+            }
+          });
+          added = true;
+        }
+        if (!cy.getElementById(t.payee_vpa).length) {
+          cy.add({
+            data: {
+              id: t.payee_vpa,
+              label: t.payee_vpa.split("@")[0],
+              role: isRisky ? "Mule Payee" : "Payee",
+              city: t.ip_city,
+              h3: t.current_h3
+            }
+          });
+          added = true;
+        }
+
+        if (isRisky) {
+          const payerNode = cy.getElementById(t.payer_vpa);
+          const payeeNode = cy.getElementById(t.payee_vpa);
+          payerNode.addClass("compromised").data("role", "Compromised Payer");
+          if (!payeeNode.hasClass("compromised")) {
+            payeeNode.addClass("mule").data("role", "Mule Payee");
+          }
+        }
+
+        const edgeId = `${t.payer_vpa}->${t.payee_vpa}`;
+        if (!cy.getElementById(edgeId).length) {
+          cy.add({
+            data: { id: edgeId, source: t.payer_vpa, target: t.payee_vpa },
+            classes: isRisky ? "fraud" : ""
+          });
+          added = true;
+        }
+      });
+
+      if (cy.elements().length > 130) cy.elements().slice(0, 30).remove();
+      if (added) cy.layout({ name: "cose", animate: false, fit: true, padding: 28 }).run();
+    }
+
+    function renderAlerts(txns) {
+      const alertList = document.getElementById("alert-list");
+      const riskyTxns = txns.filter(t => t.decision === "BLOCK" || t.decision === "HOLD");
+      if (riskyTxns.length) {
+        const empty = document.getElementById("alert-empty");
+        if (empty) empty.remove();
+      }
+
+      riskyTxns.forEach(t => {
+        if (document.getElementById(`card-${t.txn_id}`)) return;
+        const div = document.createElement("div");
+        div.id = `card-${t.txn_id}`;
+        div.dataset.decision = t.decision;
+        div.className = `alert-item ${t.decision}`;
+        if (currentFilter !== "ALL" && currentFilter !== t.decision) div.style.display = "none";
+        const tags = (t.reasons || []).map(r => `<span class="tag">${r}</span>`).join("");
+        div.innerHTML = `
+          <div class="alert-top">
+            <span>${t.payer_vpa} &rarr; ${t.payee_vpa}</span>
+            <span class="badge ${t.decision}">${t.decision} (${(t.risk_score * 100).toFixed(0)}%)</span>
+          </div>
+          <div style="font-size:11.5px;color:#cbd5e1;">
+            INR ${Number(t.amount).toLocaleString()} &bull; ${t.ip_city} (<span class="mono">${t.current_h3}</span>) &bull; 2m Payees: <b>${t.unique_payees_2m}</b>
+          </div>
+          <div class="reasons">${tags}</div>
+          <div class="actions">
+            <span style="font-size:10.5px;color:var(--muted);">Latency: ${t.e2e_latency_ms} ms</span>
+            <div class="btn-group">
+              <button class="btn-release" onclick="sendAction('${t.txn_id}', 'FALSE_ALARM')">False Alarm</button>
+              <button class="btn-block" onclick="sendAction('${t.txn_id}', 'CONFIRM_FRAUD')">Confirm Fraud</button>
+            </div>
+          </div>
+        `;
+        alertList.prepend(div);
+        while (alertList.children.length > 40) alertList.removeChild(alertList.lastChild);
+      });
+    }
+
+    function renderFeed(txns) {
+      if (!txns.length) return;
+      const feed = document.getElementById("txn-feed");
+      const empty = document.getElementById("feed-empty");
+      if (empty) empty.remove();
+
+      txns.slice(-15).forEach(t => {
+        const row = document.createElement("div");
+        row.className = "txn-row";
+        row.innerHTML = `
+          <span><b>${t.payer_vpa.split("@")[0]}</b> &rarr; ${t.payee_vpa.split("@")[0]}</span>
+          <span class="mono">INR ${Number(t.amount).toLocaleString()}</span>
+          <span class="mono" style="color:var(--muted);">${t.e2e_latency_ms} ms</span>
+          <span style="text-align:right;"><span class="badge ${t.decision}">${t.decision}</span></span>
+        `;
+        feed.prepend(row);
+        while (feed.children.length > 45) feed.removeChild(feed.lastChild);
+      });
+    }
+
+    function connectWS() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${location.host}/ws/live`);
+      const dot = document.getElementById("ws-dot");
+
+      ws.onopen = () => dot.classList.add("live");
+      ws.onclose = () => {
+        dot.classList.remove("live");
+        setTimeout(connectWS, 1000);
+      };
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === "TXN_BATCH") {
+          const tel = msg.telemetry;
+          if (tel.mode) document.getElementById("mode-pill").textContent = `MODE: ${tel.mode}`;
+          if (tel.beacon_status) {
+            const bPill = document.getElementById("beacon-pill");
+            bPill.textContent = `BEACON: ${tel.beacon_status}`;
+            bPill.style.color = tel.beacon_status.startsWith("ACTIVE") ? "#10b981" : "#8b9dc3";
+          }
+          if (typeof tel.feedback_labels_total === "number") {
+            document.getElementById("feedback-counter").textContent =
+              `${tel.feedback_labels_total} retraining labels`;
+          }
+          document.getElementById("m-eps").textContent = `${tel.events_per_sec} ev/s`;
+
+          const aiEl = document.getElementById("m-ai");
+          aiEl.textContent = `${tel.ai_p95_ms} ms`;
+          aiEl.className = `metric-val ${tel.ai_p95_ms < 500 ? "ok" : "danger"}`;
+
+          const e2eEl = document.getElementById("m-e2e");
+          e2eEl.textContent = `${tel.e2e_p95_ms} ms`;
+          e2eEl.className = `metric-val ${tel.e2e_p95_ms < 3000 ? "ok" : "danger"}`;
+
+          document.getElementById("m-held").textContent = tel.held_blocked_total;
+          document.getElementById("m-lag").textContent = tel.stream_buffer_len;
+          document.getElementById("total-counter").textContent = `${Number(tel.total_events).toLocaleString()} processed`;
+
+          updateGraph(msg.txns);
+          renderAlerts(msg.txns);
+          renderFeed(msg.txns);
+        } else if (msg.type === "ANALYST_OVERRIDE") {
+          const el = document.getElementById(`card-${msg.txn_id}`);
+          if (el) {
+            el.style.opacity = "0.55";
+            const badge = el.querySelector(".badge");
+            if (badge) {
+              badge.textContent = msg.ground_truth_fraud === 1
+                ? "CONFIRMED FRAUD (y=1)"
+                : "FALSE ALARM (y=0)";
+            }
+          }
+          if (typeof msg.feedback_total === "number") {
+            document.getElementById("feedback-counter").textContent =
+              `${msg.feedback_total} retraining labels`;
+          }
+        }
+      };
+    }
+
+    connectWS();
+  </script>
+</body>
+</html>
